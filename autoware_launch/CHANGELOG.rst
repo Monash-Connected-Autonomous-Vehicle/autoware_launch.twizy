@@ -2,6 +2,907 @@
 Changelog for package autoware_launch
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+0.53.0 (2026-10-13)
+-------------------
+* Merge remote-tracking branch 'origin/main' into tmp/bot/bump_version_base
+* refactor(map)!: migrate tier4_map_launch to autoware_map_launch with a separate config package (`#1980 <https://github.com/autowarefoundation/autoware_launch/issues/1980>`_)
+  Part of `#1939 <https://github.com/autowarefoundation/autoware_launch/issues/1939>`_ (map item). Splits the map launch stack into unit launchers under
+  autoware_universe_launch/autoware_map_launch and moves its parameter tree into the
+  data-only autoware_map_config, with component_map.launch.xml as the composition root.
+  The resolved launch graph is unchanged.
+  Co-authored-by: Claude Opus 5 <noreply@anthropic.com>
+* refactor(localization)!: migrate tier4_localization_launch to autoware_localization_launch with a separate config package (`#1971 <https://github.com/autowarefoundation/autoware_launch/issues/1971>`_)
+  * refactor(localization)!: migrate tier4_localization_launch to autoware_localization_launch with a separate config package
+  Move the localization launch stack out of the product layer and split its
+  parameter tree into autoware_localization_config. localization.launch.xml
+  resolves every parameter file through localization_config_pkg; the launch
+  graph is unchanged.
+  * refactor(localization): move the localization design modules alongside the localization launch package
+  The localization modules move into autoware_localization_launch/design/module,
+  matching the planning and control layout; the parameter set and the wrapper
+  resolve parameter files from autoware_localization_config.
+  * refactor(localization): flatten pose/twist source selection into per-estimator junctions
+  pose_source/twist_source string parsing moves into the product component;
+  localization.launch.xml and pose_twist_estimator.launch.xml take one flag
+  per estimator plus the arbiter's pose_sources list, so a fixed system can
+  pin the junctions directly. The launch graph is unchanged.
+  * refactor(localization): restore the module-shaped launch composition
+  localization.launch.xml composes the same instances as Localization.module:
+  the util module (pose initializer and the ndt input downsampling) becomes a
+  sibling group with launch/util/util.launch.xml as the LocalizationUtil
+  counterpart, and cross-module wiring (the arbiter relay input, eagleye
+  standing in for the gnss pose) is resolved at the composition root. The
+  launch graph is unchanged.
+  * refactor(localization)!: compose localization from self-contained unit launchers
+  The all-mode entry launchers (localization.launch.xml and
+  pose_twist_estimator.launch.xml) are removed: the launch package ships one
+  launcher per unit, each resolving only its own parameters from
+  localization_config_pkg, and component_localization.launch.xml is the
+  composition root that includes only the units the selected sources need —
+  the perception layout. The unreferenced Tier4LocalizationWrapper design is
+  dropped with its launch entry. The launch graph is unchanged.
+  * style(pre-commit): autofix
+  * fix(localization): connect the automatic pose initializer in LocalizationUtil
+  Wires the pose initializer state and initialize service to
+  automatic_pose_initializer, whose node design now declares the fixed
+  API names as remap targets.
+  * chore(localization): drop the exec_depends the composition root owns
+  autoware_pose_estimator_arbiter and autoware_pose_covariance_modifier are
+  included from component_localization.launch.xml, which autoware_launch
+  declares.
+  * docs(launch): drop the stale launch diagrams and retarget the config usage example
+  Both package structure diagrams draw the localization.launch.xml composition
+  this series removes, and the autoware_launch one also draws the simulator
+  wrappers as if the root launcher called the sub launchers. The config package
+  documents the composition root as the place localization_config_pkg is set.
+  * fix(localization): resolve stop_check_enabled for every system run mode
+  The stop check belongs to a real vehicle, so any run mode other than
+  online disables it; the value is defined unconditionally so a product
+  run mode outside the in-tree set still resolves.
+  * chore(localization): carry the changelog over unedited
+  The recorded entries reference upstream pull requests by their original
+  package name, matching the control, planning and perception migrations.
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* chore(sync-params): update system params (`#1946 <https://github.com/autowarefoundation/autoware_launch/issues/1946>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* feat(autoware_launch): make the dummy vehicle and dummy perception to… (`#1966 <https://github.com/autowarefoundation/autoware_launch/issues/1966>`_)
+  feat(autoware_launch): make the dummy vehicle and dummy perception toggles arguments
+  planning_simulator.launch.xml derived launch_dummy_vehicle and
+  launch_dummy_perception from scenario_simulation with group local <let>, so
+  neither could be overridden from the command line. Declare them as <arg> with
+  the same derived default instead.
+  This lets an external simulator replace one stage while the rest of the
+  simulated stack keeps running, which is what a co-simulation needs: with
+  launch_dummy_vehicle:=false the simple planning simulator stops publishing the
+  ego state so the external simulator can own it, while dummy perception and the
+  occupancy grid map stay up and planning keeps working.
+  The defaults are unchanged, so a launch without the new arguments behaves
+  exactly as before.
+* refactor(control)!: migrate tier4_control_launch to autoware_control_launch with a separate config package (`#1962 <https://github.com/autowarefoundation/autoware_launch/issues/1962>`_)
+  * refactor(control)!: migrate tier4_control_launch to autoware_control_launch with a separate config package
+  Move the control launch stack out of the product layer and split its
+  parameter tree into autoware_control_config. control.launch.xml resolves
+  every parameter file through control_config_pkg and includes the module
+  preset itself; the launch graph is unchanged.
+  * refactor(control): move the control design modules alongside the control launch package
+  Control.module moves to the sample design module root and
+  TrajectoryFollower.module into autoware_control_launch/design/module,
+  matching the perception layout.
+  * refactor(control): enhance control parameter handling and update README for clarity
+  * refactor(control): streamline control configuration handling and update related documentation
+  ---------
+* fix(autoware_perception_launch): connect rule-based clusters to the tracker and split the lidar pipeline by clustering backend (`#1960 <https://github.com/autowarefoundation/autoware_launch/issues/1960>`_)
+  * fix(autoware_perception_launch): connect rule-based clusters to the tracker
+  The rule-based clustering chain runs whenever PTv3 is off, but the tracker's
+  detection03 slot pointed at the PTv3 cluster topic with its channel set to
+  none, so the cluster objects were never consumed. detection03 now follows the
+  active clustering backend on the lidar_clustering channel.
+  * fix(autoware_perception_launch): declare use_low_height_cropbox in the rule detector
+  The euclidean cluster include reads use_low_height_cropbox, but the detector
+  launcher never declared it and relied on the caller's scope leaking in. The
+  argument is declared with its default and passed explicitly from the serial
+  launcher.
+  * fix(autoware_perception_launch): restore the object filter on the cluster path
+  use_object_filter and detected_objects_filter_method were dropped from
+  component_perception.launch.xml in the launcher refactor, so the rule-based
+  cluster objects reached the tracker unfiltered. The filter sits between the
+  rule detector and the tracker with lanelet_filter as the default. PTv3
+  clustering is label-based and stays unfiltered.
+  * refactor(autoware_perception_launch): split the lidar pipeline by clustering backend
+  object_recognition_lidar.launch.xml hosts the rule-based euclidean clustering
+  pipeline; object_recognition_lidar_ptv3.launch.xml hosts the PTv3
+  semantic-segmentation clustering pipeline without the pointcloud map filter and
+  object validator that only the rule-based path uses. The clustering backend is
+  file selection, so use_semantic_segmentation_ptv3 no longer branches inside the
+  object recognition launchers or the rule detector, and
+  component_perception.launch.xml selects the launcher.
+  * refactor(autoware_launch): move the perception component interfaces into the launcher head
+  Align component_perception.launch.xml with the sibling launcher style: topic
+  definitions move into a head Internal interfaces block, and the module groups
+  hold only their includes. The three ground removal backends collapse into one
+  ground_segmentation_backend let driving three sibling groups; the occupancy
+  grid map input shares the no_ground_pointcloud definition it duplicated, and
+  the ML backend's segmentation output is wired explicitly to the PTv3 launcher.
+  * refactor(autoware_perception_launch): fold the outlier filter into the rule-based ground segmentation launcher
+  The rule-based ground removal backend always runs the occupancy grid map
+  outlier filter behind the scan ground filter, so the filter is a composable
+  node of ground_segmentation_rule_based.launch.xml with the grid map input and
+  the pre-filter output exposed as launcher interfaces. The single-frame and
+  time-series outlier filter launchers and their selection arguments are
+  removed; component_perception.launch.xml points the occupancy grid map at the
+  pre-filter cloud on the rule-based backend.
+  * remove shape estimation
+  * remove occupancy grid outlier filter
+  ---------
+* refactor(planning)!: migrate tier4_planning_launch to autoware_planning_launch with a separate config package (`#1954 <https://github.com/autowarefoundation/autoware_launch/issues/1954>`_)
+  * Add autoware_planning_launch package and related files
+  - Created package.xml for autoware_planning_launch with dependencies and maintainers.
+  - Added planning_launch.drawio.svg for visual representation of the planning launch structure.
+  - Removed obsolete README.md and planning.launch.xml from tier4_planning_launch.
+  * feat(planning): make the diffusion planner tracked objects topic configurable
+  Expose the tracked objects topic as `input_tracked_objects_topic_name`
+  alongside the objects and pointcloud topics, plumbed from the planning
+  component down to the diffusion planner unit.
+  * refactor(planning): drop the redundant group around the planning component include
+  `<group>` is scoped by default, so the conditional group already bounds the
+  component's launch configurations. The extra group is only needed where sibling
+  component includes share a scope.
+  * Update .github/CODEOWNERS
+  Co-authored-by: Shumpei Wakabayashi <42209144+shmpwk@users.noreply.github.com>
+  * refactor: update CODEOWNERS and package maintainers for planning components
+  * chore: restore auto-generated CODEOWNERS
+  ---------
+  Co-authored-by: Shumpei Wakabayashi <42209144+shmpwk@users.noreply.github.com>
+* refactor(perception)!: extract the perception parameter tree into autoware_perception_config and modularize the simulated perception pipeline (`#1955 <https://github.com/autowarefoundation/autoware_launch/issues/1955>`_)
+  * Refactor perception launch files to use autoware_perception_config package
+  - Removed the perception_config_pkg argument from multiple launch files.
+  - Updated parameter paths in various launch files to reference autoware_perception_config instead of perception_config_pkg.
+  - Ensured consistency across object recognition, obstacle segmentation, occupancy grid map, and traffic light recognition launch files.
+  - Added autoware_perception_config as a dependency in package.xml.
+  * Refactor perception launch files to use dynamic configuration paths
+  - Added a new argument `perception_config_pkg` to specify the perception configuration package.
+  - Introduced `perception_config_dir` variable to dynamically set the path for configuration files across multiple launch files.
+  - Updated parameter paths in various launch files to utilize the new dynamic configuration directory, enhancing maintainability and flexibility.
+  - Modified launch files related to object recognition, obstacle segmentation, occupancy grid mapping, and traffic light recognition to reflect these changes.
+  * chore(CODEOWNERS): remove obsolete perception config path
+  * refactor: update perception configuration for simulator launch files
+  * refactor: remove traffic light parameters from perception launch files
+  * refactor: integrate perception simulation and update tier4 simulator component
+  * chore(CODEOWNERS): restore auto-generated file
+  * refactor: add elevation map support to perception simulation and update README
+  * ci: distribute lint-autoware-system-design-format via sync-files
+  ---------
+* feat(neural_net_planner): support for the new trajectory_processor (`#1951 <https://github.com/autowarefoundation/autoware_launch/issues/1951>`_)
+  * feat(neural_net_planner): support for the new trajectory_processor
+  * fix trajectory topic argument
+  * update param sync file
+  ---------
+* chore(sync-params): update map params (`#1906 <https://github.com/autowarefoundation/autoware_launch/issues/1906>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* chore(sync-params): update planning params (`#1944 <https://github.com/autowarefoundation/autoware_launch/issues/1944>`_)
+  Co-authored-by: SakodaShintaro <28504069+SakodaShintaro@users.noreply.github.com>
+  Co-authored-by: SakodaShintaro <rgbygscrsedppbwg@gmail.com>
+* refactor(sensing)!: separate sensor driver and pre-processing layers from sensor kit configuration (`#1938 <https://github.com/autowarefoundation/autoware_launch/issues/1938>`_)
+  * refactor(launch)!: rename tier4_sensing_launch to autoware_sensing_launch
+  tier4_sensing_launch held one 19-line pass-through page that pushed the
+  sensing namespace and included the sensor kit entry. The component page
+  now includes that entry directly and pushes the namespace itself, so the
+  layer is gone and the package is left as the home of the shared sensing
+  units added next.
+  - move the package to autoware_universe_launch/autoware_sensing_launch
+  - rename tier4_sensing_component.launch.xml to
+  components/component_sensing.launch.xml
+  - drop the pass-through page and its diagram
+  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+  * feat(autoware_sensing_launch): add the shared sensing unit library
+  Declarative XML units for the sensor data pre/post-processing stages,
+  each addressed by an absolute container path so a caller can place it in
+  any container it owns.
+  - pointcloud_container, the only unit that creates a container
+  - pointcloud_crop_boxes, pointcloud_preprocessor\_{cpu,cuda},
+  pointcloud_concatenation\_{cpu,cuda}
+  - blockage_diagnostics, gnss_postprocessor, imu_corrector,
+  radar_tracks_postprocessor
+  - shared preprocessing, blockage and radar defaults under config/
+  - generate_crop_box_params.py, which turns vehicle info and mirror
+  geometry into the crop box files the kits commit and pass in;
+  septentrio_heading_converter.py is installed as a runtime node
+  The parameter files and the heading converter are ported from
+  tier4/aip_launcher (aip_common_sensor_launch), Apache-2.0 under the same
+  TIER IV copyright. Nothing includes these units yet.
+  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+  * feat(autoware_sensor_driver_launch): add the sensor driver layer
+  The hardware interface layer, kept apart from the pre-processing units so
+  that a sensor make and model can be brought into the ROS graph on its
+  own.
+  - nebula\_{velodyne,robosense,hesai}: per-make driver chains, configured
+  by the model param file shipped in the nebula driver package
+  - velodyne\_{VLP16,VLS128}, robosense\_{Bpearl,Helios},
+  hesai\_{XT32,OT128}: per-model wrappers
+  - every file loads its node into target_container, an existing container
+  owned by the caller; this package never creates one
+  The velodyne and robosense wrappers carry the content of the sample kit's
+  common_sensor_launch, which the following commit removes. The hesai
+  wrappers are ported from tier4/aip_launcher (aip_common_sensor_launch)
+  onto the same chain pattern, with sync_angle and cut_angle in place of
+  scan_phase and nebula's own host_ip default.
+  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+  * refactor(sensing)!: adopt the shared sensing units in the sample and awsim kits
+  - sample kit: create one container per lidar, then load the per-model
+  driver wrapper and the CPU preprocessing chain into it; concatenation
+  comes from the shared unit
+  - awsim kit: preprocessing only, since AWSIM publishes pointcloud_raw_ex
+  directly
+  - commit the crop box geometry each kit owns, generated from the vehicle
+  description by generate_crop_box_params.py, in place of the runtime
+  vehicle_info and mirror lookups
+  - remove common_sensor_launch, whose nebula_node_container.launch.py the
+  driver chains replace; its changelog continues as
+  autoware_sensor_driver_launch/CHANGELOG.rst
+  The awsim_labs fork read its preprocessing defaults out of
+  common_sensor_launch; it points at autoware_sensing_launch until its own
+  commit retires it.
+  The awsim kit no longer launches a nebula driver node or the velodyne
+  monitor.
+  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+  * refactor(sensing)!: adopt the shared sensing units in the single_lidar kit
+  single_lidar_common_launch was a copy of common_sensor_launch that had
+  drifted apart from it, having lost the container namespace handling,
+  udp_only support and the pre-processing diagnostic thresholds. The kit
+  includes the shared driver wrapper and preprocessing unit instead, so it
+  gains all three, and the fork is removed.
+  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+  * refactor(sensing)!: adopt the shared sensing units in the awsim_labs kit
+  AWSIM Labs publishes pointcloud_raw_ex directly, so the kit runs
+  preprocessing only: one container per lidar, the CPU preprocessing chain,
+  and the shared concatenation unit. common_awsim_labs_sensor_launch and
+  its velodyne_node_container.launch.py are removed.
+  The per-lidar container moves from
+  /sensing/lidar/<position>/pointcloud_container to
+  /sensing/lidar/<position>/pointcloud_preprocessor/pointcloud_container,
+  matching the other kits.
+  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+  * refactor(sensing)!: adopt the shared sensing units in the carla kit
+  CARLA publishes an undistorted pointcloud without ring information, so
+  only the crop boxes apply: the kit includes pointcloud_crop_boxes and
+  keeps its relay. pointcloud_preprocessor.launch.py is removed and
+  mirror.param.yaml gives way to the committed crop box files.
+  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+  * chore: add atteuler cspell exception
+  ---------
+  Co-authored-by: Claude Opus 5 (1M context) <noreply@anthropic.com>
+* refactor(perception)!: modularize perception launchers into reusable feature units (`#1942 <https://github.com/autowarefoundation/autoware_launch/issues/1942>`_)
+  * refactor(launch)!: rename tier4_perception_launch to autoware_perception_launch
+  Move the package into autoware_universe_launch/ and update all
+  reference sites (components, simulator, CODEOWNERS, diagrams).
+  Pure rename; no launch topology or config changes.
+  Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>
+  * refactor(perception): move entry pages to autoware_launch and perception parameters into autoware_perception_launch
+  - per-mode perception entry pages live in autoware_launch/launch/components/perception
+  - the perception config tree moves from autoware_launch into autoware_perception_launch,
+  and the feature launchers default their own param paths
+  - the compare map filter params for the planning component stay in autoware_launch
+  * refactor(perception): restructure traffic light launch into designer-aligned units
+  Split traffic_light.launch.xml and its python launchers into per-scope
+  XML units (detector fine/rough/whole_image, recognition pages, fusion,
+  occlusion predictor) and rewire the perception pages and component to
+  them. The simulator runs only the merge side of traffic light
+  recognition and gains enable_object_tracking/prediction switches.
+  Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>
+  * refactor(launch)!: split traffic light recognition into its own component and move object-recognition orchestration into autoware_perception_launch
+  - detection.launch.xml splits into per-mode compositions
+  - the perception component is fixed to the lidar pipeline; entry pages move into
+  autoware_perception_launch as object_recognition.launch.xml
+  - tier4_perception_component becomes component_perception, with traffic light
+  recognition launched by its own component_traffic_light
+  - docs, dependencies, and the diagram follow the new layout
+  * refactor(perception)!: flatten the detection modalities into per-modality object recognition pages
+  - detection_by_tracker and the merger junctions are removed; modes reduce to
+  lidar, lidar_radar, camera, camera_lidar_radar, and camera_lidar_radar_serial
+  - each object recognition page composes its own detection, tracking, and
+  prediction stages
+  * refactor(perception)!: decompose ground segmentation into per-method pages
+  * refactor(perception): rework the serial pipeline and convert the remaining python launchers to XML
+  - the serial camera-lidar-radar pipeline uses radar tracking and
+  detection_by_tracker; perception_config_pkg selects the config-hosting package
+  - the irregular object detector and pointcloud map filter launches become XML
+  * refactor(launch)!: remove the empty dynamic object publisher option
+  * fix(perception): clean up unit interfaces and traffic light launch configurations
+  - scope each perception component include so launch configurations stay local
+  - rename the traffic light classifier plugin to TrafficLightClassifierNode and
+  gate the image decompressor behind enable_image_decompressor
+  - point the whole-image detector model paths at the tensorrt_yolox data directory
+  - drop stale model param path args from the lidar detector units
+  - make the semantic segmentation clustering interface explicit
+  - trim stale unit args and declare pointpainting_model_path in the detector pages
+  - register fusion_common.param.yaml for param sync and drop unused dependencies
+  * bring back traffic light camera configs as base and extra
+  ---------
+  Co-authored-by: Claude Fable 5 <noreply@anthropic.com>
+* chore(sync-params): update perception params (`#1935 <https://github.com/autowarefoundation/autoware_launch/issues/1935>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* refactor(tier4_perception_launch)!: select centerpoint variant folder in the launcher (`#1930 <https://github.com/autowarefoundation/autoware_launch/issues/1930>`_)
+* fix(traffic_light_recognition): update label map (`#1936 <https://github.com/autowarefoundation/autoware_launch/issues/1936>`_)
+  * remove CAR, BUS, TRUCK from overlay target
+  * add comment
+  ---------
+* chore(sync-params): update planning params (`#1933 <https://github.com/autowarefoundation/autoware_launch/issues/1933>`_)
+  Co-authored-by: SakodaShintaro <28504069+SakodaShintaro@users.noreply.github.com>
+* chore(sync-params): update control params (`#1929 <https://github.com/autowarefoundation/autoware_launch/issues/1929>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* feat(lane_change): add overhang_tolerance param for stop point planning (`#1926 <https://github.com/autowarefoundation/autoware_launch/issues/1926>`_)
+* refactor(tier4_system_launch): remove retired service_log_checker references (`#1919 <https://github.com/autowarefoundation/autoware_launch/issues/1919>`_)
+  The service_log_checker node (autoware_component_interface_tools) is retired with
+  the move of autoware_component_interface_utils to autoware_core and the removal of
+  the /service_log ServiceLog topic (replaced by ROS 2 service introspection).
+  Remove its launch include and exec_depend from tier4_system_launch, and its
+  diagnostics-aggregator entries: /autoware/system/service_log_checker in system.yaml
+  and the sole-member /autoware/debug/tools analyzers in the main and CARLA configs.
+  Must land together with the autoware_universe removal of the package.
+  Co-authored-by: Takagi, Isamu <43976882+isamu-takagi@users.noreply.github.com>
+* chore(sync-params): update planning params (`#1923 <https://github.com/autowarefoundation/autoware_launch/issues/1923>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* chore(sync-params): update control params (`#1901 <https://github.com/autowarefoundation/autoware_launch/issues/1901>`_)
+  Co-authored-by: emmeyteja <25744992+emmeyteja@users.noreply.github.com>
+* chore(sync-params): update perception params (`#1907 <https://github.com/autowarefoundation/autoware_launch/issues/1907>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* chore(sync-params): update planning params (`#1900 <https://github.com/autowarefoundation/autoware_launch/issues/1900>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* ci: register system param files for sync-params workflow (`#1882 <https://github.com/autowarefoundation/autoware_launch/issues/1882>`_)
+  * add system parameter files for sync-files
+  * apply system parameter files for sync-params
+  * add a comment to skip dummy_diag_publisher.param.yaml
+  * fix mistakenly inserted experimental result
+  * add mrm_handler.param.yaml
+  * apply mrm_handler.param.yaml
+  * reapply with updated style
+  ---------
+  Co-authored-by: Junya Sasaki <j2sasaki1990@gmail.com>
+* chore: update param path for trajectory optimizer and modifier to processor (`#1917 <https://github.com/autowarefoundation/autoware_launch/issues/1917>`_)
+  update param path for trajectory optimizer and modifier to processor
+* feat: support new object classification labels (`#1914 <https://github.com/autowarefoundation/autoware_launch/issues/1914>`_)
+  * feat(surround_obstacle_checker): update launch parameters for new object classification labels
+  * feat(collision_detector): update launch parameters for new object classification labels
+* feat(diffusion_planner): remove `ignore_unknown_neighbors` (`#1915 <https://github.com/autowarefoundation/autoware_launch/issues/1915>`_)
+  Removed `ignore_unknown_neighbors`
+* Contributors: Masaki Baba, Maxime CLEMENT, Mehmet Emin BAŞOĞLU, SakodaShintaro, Satoshi OTA, Shumpei Wakabayashi, Taekjin LEE, Taeseung Sohn, Yutaka Kondo, awf-autoware-bot[bot], github-actions, 張 智輝
+
+0.52.0 (2026-06-30)
+-------------------
+* Merge remote-tracking branch 'origin/main' into tmp/bot/bump_version_base
+* chore(rviz): adjust object recognition line widths and disable raw detection by default (`#1905 <https://github.com/autowarefoundation/autoware_launch/issues/1905>`_)
+  update line width, toggle off detections
+* feat: add parameters to support get_selected_lanelet2_map interface (`#1813 <https://github.com/autowarefoundation/autoware_launch/issues/1813>`_)
+  * feat: add parameters to support get_selected_lanelet2_map interface
+  * rename topic names and parameter names
+  * set default to false
+  ---------
+  Co-authored-by: Ryohsuke Mitsudome <ryoshuke.mitsudome@tier4.jp>
+* chore(rviz): update perception configs for refactored rviz plugin and latest detection pipeline (`#1903 <https://github.com/autowarefoundation/autoware_launch/issues/1903>`_)
+  * update plugin configs
+  * update color settings
+  * add segmented pointcloud
+  * add tracker debug vis
+  * add bevfusion object
+  ---------
+* ci: register simulation param files for sync-params workflow (`#1862 <https://github.com/autowarefoundation/autoware_launch/issues/1862>`_)
+  * add fault_injection
+  * apply fault_injection
+  ---------
+* chore(autoware_launch): remove comment referencing to outdated COMPILE_WITH_OLD_ARCHITECTURE (`#1845 <https://github.com/autowarefoundation/autoware_launch/issues/1845>`_)
+* ci: register vehicle param files for sync-params workflow (`#1861 <https://github.com/autowarefoundation/autoware_launch/issues/1861>`_)
+  * add raw_vehicle_cmd_converter
+  * apply raw_vehicle_cmd_converter
+  * fix file
+  ---------
+* feat(direction_change): propagate allow area for downstream modules (`#1899 <https://github.com/autowarefoundation/autoware_launch/issues/1899>`_)
+  * feat: add allow_area param in lane_departure_checker
+  * feat: add allow_area param for mission_planner
+  * feat: add allow_area param for planning_validator
+  * refactor: direction_cahnge parama
+  * feat: add allow_area param for beahvior_path_planner
+  * fix: set allow_area param default to false
+  ---------
+* chore(sync-params): update planning params (`#1892 <https://github.com/autowarefoundation/autoware_launch/issues/1892>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* ci: register remaining perception params for sync-params workflow (`#1893 <https://github.com/autowarefoundation/autoware_launch/issues/1893>`_)
+  * add remaining perception files for sync-params.yaml
+  * apply sync-params workflow
+  * fix comment
+  ---------
+* chore(sync-params): update perception params (`#1894 <https://github.com/autowarefoundation/autoware_launch/issues/1894>`_)
+  * chore(sync-params): update perception params
+  * chore(sync-params): update multi_object_tracker_node parameters for publish trigger and delay compensation
+  ---------
+  Co-authored-by: technolojin <42434141+technolojin@users.noreply.github.com>
+  Co-authored-by: Taekjin LEE <taekjin.lee@tier4.jp>
+* chore(sync-params): update perception params (`#1891 <https://github.com/autowarefoundation/autoware_launch/issues/1891>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* chore(yolox): remove param named preprocess_on_gpu (`#1889 <https://github.com/autowarefoundation/autoware_launch/issues/1889>`_)
+  chore: remove param named preprocess_on_gpu
+* chore(sync-params): update perception params (`#1888 <https://github.com/autowarefoundation/autoware_launch/issues/1888>`_)
+  Co-authored-by: technolojin <42434141+technolojin@users.noreply.github.com>
+* fix: update class_names in label_based_euclidean_cluster parameters for new ptv3 model (`#1887 <https://github.com/autowarefoundation/autoware_launch/issues/1887>`_)
+  * refactor: update class_names in label_based_euclidean_cluster parameters for new ptv3 model
+  * fix: add override comment for class_names in label_based_euclidean_cluster parameters
+  ---------
+* chore(sync-params): update perception params (`#1885 <https://github.com/autowarefoundation/autoware_launch/issues/1885>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* ci: register control param files for sync-params workflow (`#1832 <https://github.com/autowarefoundation/autoware_launch/issues/1832>`_)
+  * register control param files into sync-params workflow
+  * apply sync-params to control param files
+  * update sync source and re-apply sync-params
+  ---------
+* ci: register planning param files for sync-params workflow (1) (`#1863 <https://github.com/autowarefoundation/autoware_launch/issues/1863>`_)
+  * add mission planning, neural net planning param files
+  * apply sync-params
+  * add scenario planning - common and parking
+  * apply sync-params on these param files
+  * style(pre-commit): autofix
+  * reapply sync-params with updated header
+  * add trajectory_temporal_mpt_optimizer.param.yaml
+  * apply sync-params for trajectory_temporal_mpt_optimizer.param.yaml
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* ci: register localization param files for sync-params workflow (`#1830 <https://github.com/autowarefoundation/autoware_launch/issues/1830>`_)
+  * register localization params files to sync-params
+  * adjust files and run sync_params.py localization
+  * revert input_frame and output_frame
+  ---------
+* feat(euclidean_cluster): update cluster parameters for universe renames and per-label/confusable merge (`#1884 <https://github.com/autowarefoundation/autoware_launch/issues/1884>`_)
+  * feat(euclidean_cluster): update cluster parameters to match universe renames and new features
+  Mirror the renamed/restructured clustering parameters from
+  `autowarefoundation/autoware_universe#12738 <https://github.com/autowarefoundation/autoware_universe/issues/12738>`_:
+  - Rename params for unit-explicitness and clarity (tolerance -> tolerance_m,
+  voxel_leaf_size -> voxel_leaf_size_m, min_cluster_size -> min_points_per_cluster,
+  min_points_number_per_voxel -> min_points_per_voxel,
+  min_voxel_cluster_size_for_filtering -> large_cluster_voxel_count_threshold,
+  max_points_per_voxel_in_large_cluster -> large_cluster_max_points_per_voxel,
+  max_voxel_cluster_for_output -> max_voxels_per_cluster).
+  - Drop the now-unused max_cluster_size from the voxel-grid and label-based configs
+  (oversized clusters are split, not dropped).
+  - Adopt the new label_based defaults plus the per-label label_cluster_params
+  (pedestrian/bicycle/hazard) and confusable_label_groups (truck_trailer) blocks,
+  and map tractor_unit/semi_trailer to trailer so the confusable merge applies.
+  Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+  * feat(cluster_params): streamline parameter documentation and organization in clustering YAML files
+  * feat(euclidean_cluster): update min_points_per_voxel and large_cluster_voxel_count_threshold for improved clustering
+  ---------
+  Co-authored-by: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+* feat(perception): update tracker assignments to use general_vehicle_tracker for bounding box and polygon types (`#1872 <https://github.com/autowarefoundation/autoware_launch/issues/1872>`_)
+  * feat(perception): update tracker assignments to use general_vehicle_tracker for bounding box and polygon types
+  * feat(perception): enable classification trust for lidar clustering in multi-object tracker
+  ---------
+* feat(autoware_tensorrt_yolox): add HAZARD label and update remap (`#1867 <https://github.com/autowarefoundation/autoware_launch/issues/1867>`_)
+  * add HAZARD label and update remapping files
+  * fix remap class
+  ---------
+* chore(sync-params): update perception params (`#1858 <https://github.com/autowarefoundation/autoware_launch/issues/1858>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* chore(sync-params): update map params (`#1849 <https://github.com/autowarefoundation/autoware_launch/issues/1849>`_)
+  Co-authored-by: paulsohn <11360980+paulsohn@users.noreply.github.com>
+* feat(autoware_bevfusion): update parameters for TRAFFIC_CONE and BARRIER classes (`#1869 <https://github.com/autowarefoundation/autoware_launch/issues/1869>`_)
+  add parameters for TRAFFIC_CONE and BARRIER
+* fix: update param for ANIMAL and HAZARD class (`#1879 <https://github.com/autowarefoundation/autoware_launch/issues/1879>`_)
+  * update param for ANIMAL and HAZARD class
+  * fix: update ml_camera_lidar_objects_association param
+  ---------
+* fix(neural_net_planner): add temporal MPT optimizer config for trajec… (`#1878 <https://github.com/autowarefoundation/autoware_launch/issues/1878>`_)
+  fix(neural_net_planner): add temporal MPT optimizer config for trajectory_optimizer
+  The autoware_trajectory_optimizer node now declares use_temporal_mpt_optimizer
+  as a statically typed parameter, so it crashes on startup
+  (UninitializedStaticallyTypedParameterException) when launched with the
+  autoware_launch config, which did not provide it.
+  - Add use_temporal_mpt_optimizer: false to trajectory_optimizer.param.yaml
+  - Add trajectory_temporal_mpt_optimizer.param.yaml plugin config
+  - Wire trajectory_temporal_mpt_optimizer_param_path through the launch chain
+* fix(radar_object_tracker): add ANIMAL and HAZARD into tracked objects (`#1876 <https://github.com/autowarefoundation/autoware_launch/issues/1876>`_)
+  * fix(radar_object_tracker): add ANIMAL and HAZARD into tracked objects
+  * fix: update tracked_object_lanelet filter param
+  * fix: assosiation matrix for tracking objects
+  ---------
+* fix: roi_detected_object config for new ANIMAL and HAZARD classes (`#1874 <https://github.com/autowarefoundation/autoware_launch/issues/1874>`_)
+  * fix: roi_detected_object config for new ANIMAL and HAZARD classes
+  * style(pre-commit): autofix
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* fix: detected_object_sorter config for new ANIMAL and HAZARD classes (`#1875 <https://github.com/autowarefoundation/autoware_launch/issues/1875>`_)
+* feat: add semantic segmentation pipeline option (`#1865 <https://github.com/autowarefoundation/autoware_launch/issues/1865>`_)
+  * fix: ground segmentation launch
+  * fix: missing dependencies and param
+  * fix: ptv3 topic
+  * fix: euclidean pipeline
+  * feat: add use_roi_detected_object_validator options
+  * replace with label_based_euclidean
+  * revert to bevfusion
+  * fix: aligning with updated EC
+  * fix: add alpha merger option
+  * fix: missing toggle condition
+  * disable irregular_object_detector
+  * fix: camera_lidar_radar merger
+  * update label_based_ec param
+  * revert to v4.4.0  pipeline option
+  * fix(merger launch): missing toggle condition
+  * style(pre-commit): autofix
+  * style(pre-commit): autofix
+  * remove voxel_downsample and pc validation
+  * RDDR-353 Enable irregular object detection (`#2379 <https://github.com/autowarefoundation/autoware_launch/issues/2379>`_)
+  * update config for 2 new classes
+  * typo
+  * style(pre-commit): autofix
+  * refactor
+  * refactor
+  * fix data_path
+  * fix: adjust combination when ptv3 used
+  * fix: remove fixed option when using ptv3
+  * remove object filter
+  * Update autoware_launch/config/perception/object_recognition/detection/euclidean_cluster/label_based_euclidean_cluster.param.yaml
+  Co-authored-by: Taekjin LEE <technolojin@gmail.com>
+  * fix: add semseg pipeline option for lidar perception mode
+  ---------
+  Co-authored-by: ktro2828 <60615504+ktro2828@users.noreply.github.com>
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+  Co-authored-by: Taekjin LEE <technolojin@gmail.com>
+* fix(object_filter): aadd ANIMAL and HAZARD filter labels (`#1866 <https://github.com/autowarefoundation/autoware_launch/issues/1866>`_)
+* feat(perception): add animal and hazard tracking parameters to multi-object tracker configuration (`#1864 <https://github.com/autowarefoundation/autoware_launch/issues/1864>`_)
+  * feat: add animal and hazard tracking parameters to multi-object tracker configuration
+  * feat: update multi-object tracker parameters for improved detection accuracy
+  ---------
+* feat(autoware_launch): launch dummy traffic light publisher in simulator (`#1859 <https://github.com/autowarefoundation/autoware_launch/issues/1859>`_)
+  * feat(autoware_launch): launch dummy traffic light publisher in simulator
+  Wire autoware_dummy_traffic_light_publisher into the simulator launch so
+  that, when traffic light recognition is disabled (e.g. planning
+  simulator), dummy traffic signals are published. The fallback mode
+  (dummy_traffic_light_mode: empty/standalone/fixed) and the fixed-mode
+  color (dummy_traffic_light_fixed_color) are threaded from
+  planning_simulator.launch.xml down to the node.
+  * style(pre-commit): autofix
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* feat: update multi-object tracker parameters for improved shape-class association (`#1856 <https://github.com/autowarefoundation/autoware_launch/issues/1856>`_)
+  * feat: update multi-object tracker parameters for improved association and debugging
+  * feat: refine multi-object tracker parameters for improved shape association
+  * feat: enhance multi-object tracker parameters for improved association thresholds
+  * feat: clarify tracker_assignment comments in data_association_matrix.param.yaml
+  ---------
+* fix: update prameter related to 2 new classess for detection pipeline (`#1855 <https://github.com/autowarefoundation/autoware_launch/issues/1855>`_)
+  * fix(image_projection_based_fusion): update prameter for new classess
+  * style(pre-commit): autofix
+  * fix missing param
+  * style(pre-commit): autofix
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* feat: add launch params and configs for direction_change module (`#1857 <https://github.com/autowarefoundation/autoware_launch/issues/1857>`_)
+  * feat: add launch params and configs for direction_change module
+  * feat: add launch param in default_preset.yaml
+  ---------
+* feat(BEVFusion): update score thresholds from bevfusion launch file (`#1852 <https://github.com/autowarefoundation/autoware_launch/issues/1852>`_)
+  * Remove score thresholds from bevfusion launch file
+  * style(pre-commit): autofix
+  * Revert changes
+  * style(pre-commit): autofix
+  * Update launch file
+  * Update launch file
+  * style(pre-commit): autofix
+  * Update launch file hash commits
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* feat(perception): update perception pipeline to remove shape estimation (`#1846 <https://github.com/autowarefoundation/autoware_launch/issues/1846>`_)
+  * fix(perception): update input channels and ground segmentation parameters for improved tracking and detection
+  - Changed associator type from 'bev' to 'polar' in multi-object tracker input channels for better performance.
+  - Adjusted ground segmentation parameters: increased margin_max_z from 0.0 to 1.0 and detection_range_z_max from 2.5 to 3.5 to enhance ground detection capabilities.
+  * feat(Tier4PlanningWrapper): add data_path parameter for enhanced configuration flexibility
+  - Introduced a new parameter 'data_path' with a default value to improve the configuration options for the Tier4PlanningWrapper node.
+  - This addition allows for better management of data paths within the planning framework.
+  * refactor(perception): remove deprecated tracking modules and streamline object recognition configuration
+  - Eliminated unused tracking modules and parameters from ObjectRecognition and ObjectDetection configurations to enhance clarity and reduce complexity.
+  - Updated connections in LidarClustering to reflect the removal of obsolete components, ensuring a more efficient data flow.
+  refactor(parameter_set): streamline perception parameters by removing unused nodes and updating node paths
+  - Removed the unused shape_estimation node from the perception parameter set to enhance clarity.
+  - Updated the path for the detected_object_feature_remover node to reflect its new location within the clustering module.
+  fix(perception): update pointcloud_map_filter node path for improved object recognition
+  * fix(perception): update pointcloud_map_filter node to use voxel_grid_downsample_filter
+  * fix(perception): update source URL in input_channels.param.yaml for accuracy
+  * fix(perception): update max_z and margin_max_z parameters for improved segmentation accuracy
+  * refactor(perception): remove unused parameters from crop_box_filter and streamline sample_system_perception configuration
+  * fix(perception): disable detection_by_tracker function in perception launch configuration
+  ---------
+* feat: remove deprecated planning interface (`#1850 <https://github.com/autowarefoundation/autoware_launch/issues/1850>`_)
+  * remove deprecated interface
+  * style(pre-commit): autofix
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* ci: register map param files for sync-params workflow + sync-params bugfix (`#1831 <https://github.com/autowarefoundation/autoware_launch/issues/1831>`_)
+  * register map param files
+  * apply sync-params for map param files
+  * fix sync_params
+  ---------
+* feat(autoware_launch): remove MrmSummaryoverlayPlugins  (`#1829 <https://github.com/autowarefoundation/autoware_launch/issues/1829>`_)
+  feat: remove MrmSummaryOverlayDisplay plugins from rviz configs
+* feat(autoware_launch): make launch of simulator_interface optional for e2e_simulator.launch.xml (`#1836 <https://github.com/autowarefoundation/autoware_launch/issues/1836>`_)
+* feat(autoware_launch): add ndt publish_loaded_map parameter (`#1843 <https://github.com/autowarefoundation/autoware_launch/issues/1843>`_)
+  * add publish loaded map parameter
+  * style(pre-commit): autofix
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* feat(behavior_path_side_shift): add drivable area check parameters to prevent lane departure (`#1828 <https://github.com/autowarefoundation/autoware_launch/issues/1828>`_)
+* fix(e2e_simulator): fix path to carla launch file (`#1841 <https://github.com/autowarefoundation/autoware_launch/issues/1841>`_)
+* chore: sync files (`#1338 <https://github.com/autowarefoundation/autoware_launch/issues/1338>`_)
+  * chore: sync files
+  * style(pre-commit): autofix
+  ---------
+  Co-authored-by: github-actions <github-actions@github.com>
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* Contributors: Go Sakayori, Kazusa Hashimoto, Kok Seang Tan, Kotaro Uetake, Masaki Baba, Maxime CLEMENT, Ryohsuke Mitsudome, Taekjin LEE, Taeseung Sohn, Takayuki AKAMINE, Uta Kawakami, Vincent Richard, Yukihiro Saito, awf-autoware-bot[bot], badai nguyen, emmeyteja, github-actions
+
+0.51.0 (2026-05-01)
+-------------------
+* Merge remote-tracking branch 'origin/main' into tmp/bot/bump_version_base
+* feat(traffic_light_multi_camera_fusion): add cross camera validation parameters (`#1825 <https://github.com/autowarefoundation/autoware_launch/issues/1825>`_)
+  * add cross camera validation parameters
+  * fix default value
+  * change parameter name
+  * revert unwated changes
+  ---------
+* feat(launch): default data_path to ~/autoware_data/ml_models (`#1835 <https://github.com/autowarefoundation/autoware_launch/issues/1835>`_)
+  feat(autoware_launch,tier4_perception_launch,tier4_simulator_launch,autoware_sample_designs): default data_path to ~/autoware_data/ml_models
+  Roll the `data_path` arg defaults from `$(env HOME)/autoware_data` to
+  `$(env HOME)/autoware_data/ml_models` to match the new
+  `~/autoware_data/{maps,ml_models,recordings,scenarios,...}` layout
+  defined in `autowarefoundation/autoware#7068 <https://github.com/autowarefoundation/autoware/issues/7068>`_.
+  Top-level launches and components:
+  - autoware_launch/launch/autoware.launch.xml
+  - autoware_launch/launch/e2e_simulator.launch.xml
+  - autoware_launch/launch/logging_simulator.launch.xml
+  - autoware_launch/launch/planning_simulator.launch.xml
+  - autoware_launch/launch/components/tier4_perception_component.launch.xml
+  - autoware_launch/launch/components/tier4_planning_component.launch.xml
+  - tier4_universe_launch/tier4_perception_launch/launch/perception.launch.xml
+  - tier4_universe_launch/tier4_perception_launch/launch/object_recognition/detection/detector/camera_bev_detector.launch.xml
+  - autoware_sample_designs/design/system/AutowareSample.system.yaml: also
+  migrate the `map_path` values for `Runtime` and `E2ESimulation` from
+  `$(env HOME)/autoware_map/<map>` to `$(env HOME)/autoware_data/maps[/demos]/<map>`.
+  Simulator chain (traffic-light models for planning_simulator):
+  - autoware_launch/launch/components/tier4_simulator_component.launch.xml: declare and pass `data_path`
+  - autoware_launch/launch/planning_simulator.launch.xml: forward `data_path` to the simulator component include
+  - tier4_universe_launch/tier4_simulator_launch/launch/simulator.launch.xml: declare a `data_path` arg and replace the nine hardcoded `$(env HOME)/autoware_data/{tensorrt_yolox,traffic_light_fine_detector,traffic_light_classifier}/...` strings with `$(var data_path)/<package>/...`, matching the perception convention.
+  Users on the legacy layout can pin the old root with
+  `data_path:=$HOME/autoware_data` (and override `map_path` to legacy
+  `$HOME/autoware_map/<map>` if needed).
+  Refs: https://github.com/autowarefoundation/autoware/issues/7068
+* feat(planning): wire data_path through to diffusion_planner (`#1834 <https://github.com/autowarefoundation/autoware_launch/issues/1834>`_)
+  feat(autoware_launch,tier4_planning_launch): wire data_path through planning to diffusion_planner
+  Propagate the `data_path` arg from `autoware.launch.xml` through the
+  planning chain so the integrated diffusion_planner picks up the root
+  artifacts directory the same way perception does.
+  Chain wired:
+  autoware.launch.xml
+  -> tier4_planning_component.launch.xml
+  -> tier4_planning_launch/launch/planning.launch.xml
+  -> tier4_planning_launch/learning_based_planning/diffusion_planner.launch.xml
+  -> autoware_diffusion_planner/launch/diffusion_planner.launch.xml
+  Replaces the hardcoded `$(env HOME)/autoware_data/diffusion_planner/v4.0/...`
+  literals in `autoware_launch/config/planning/neural_net_planner/diffusion_planner.param.yaml`
+  with `$(var data_path)/diffusion_planner/v4.0/...`, matching the
+  perception convention (literal package subdir under `data_path`).
+  After this commit, flipping `data_path` in `autoware.launch.xml` (or
+  overriding it on the command line) controls the diffusion_planner
+  artifact root end-to-end without further edits to the parallel YAML.
+  Refs: https://github.com/autowarefoundation/autoware/issues/7068
+  Refs: https://github.com/autowarefoundation/autoware_universe/pull/12521
+* ci: add sync-params workflow  (`#1812 <https://github.com/autowarefoundation/autoware_launch/issues/1812>`_)
+  * remove stale update-sync-param-file
+  * add sync params script
+  * update for optional ref and filtering
+  * text change
+  * update prettier config --no-error-on-unmatched-pattern
+  * bugfix
+  * add actual file changes
+  * add category based sync params instead of filtering
+  * update checking logic
+  * update param files
+  * improve edge case handling logic
+  * allow annotation inside override marker
+  * update param file with new annotation format
+  * add actual github workflows
+  * remove stale update-sync-param-files workflow
+  * fix yq to output oneline
+  * refine workflows
+  * fix misconfigured param updates
+  * avoid marker capture the existing comment
+  * return dict instead of empty array
+  * guide to run directly
+  * fix SHA for yq to prevent supply chain risk
+  * copilot review round
+  * drop the stale field with warning instead of raising an error
+  * disable cspell for test
+  * add cspell ignore for script
+  * hardcode input_category instead of strenv
+  * run test in check-params.yaml
+  * remove redundant re-read
+  * adjust the correct behavior for check mode
+  * update an integration test to ensure check after update passes
+  * replying to copilot comment
+  * provide empty string category on scheduled run
+  * comprehensive documentation for each function in sync_params.py
+  * match label to the standard convention for sync-files, and bump create-pull-request to v8
+  * cosmetic: add example input and output for brief descriptions
+  * fetch latest upstream params
+  * pre-commit (use r-string when backslash is contained)
+  * add footer option to selectively enable/disable footer copy
+  * collect masked info as separate file write
+  * no footer
+  * rename workflow to sync-params from update-params
+  * adjust formatting
+  * strip ruamel end-of-doc marker
+  * use fresh YAML instance for _render_yaml_value
+  * update script description
+  * specify which workflow in the header
+  ---------
+  Co-authored-by: Junya Sasaki <junya.sasaki@tier4.jp>
+* feat: allow conditionally launch diffusion planner (`#1752 <https://github.com/autowarefoundation/autoware_launch/issues/1752>`_)
+  * feat: allow conditionally launch e2e/dp
+  * rule base default
+  * feat: adding dp rviz markers to other rviz configs
+  * feat: adding dp rviz markers
+  ---------
+* chore(multi_object_tracker): add associator_type parameter for all input channels (`#1819 <https://github.com/autowarefoundation/autoware_launch/issues/1819>`_)
+  feat(multi_object_tracker): add associator_type parameter for all input channels to enhance object tracking capabilities
+* feat(lidar_marker_localizer): extend lidar-marker localization to enhance flexibility and debugging capabilities (`#1695 <https://github.com/autowarefoundation/autoware_launch/issues/1695>`_)
+  * feat: update launch files for multi lidar marker localization
+  * chore: rename to match the LiDAR in sample data
+  * feat: add "lidar-marker" pose estimator to pose_estimator_airbiter
+  * refactor: use single lidar_marker_localizer config and launch
+  Collapse the top_left/top_right split into one lidar_marker_localizer
+  namespace, consolidate parameter files under
+  config/localization/lidar_marker_localizer/, and wire tier4 localization
+  launches to the unified argument paths.
+  * style(pre-commit): autofix
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* fix(simulator launch): add missing paramaters related to TLR (`#1817 <https://github.com/autowarefoundation/autoware_launch/issues/1817>`_)
+  * fix(simulator launch): add missing paramaters related to TLR
+  * typo
+  * add default value
+  * typo
+  * cspelling fix
+  ---------
+* fix(traffic_light/classifier): rearrange parameter (`#1807 <https://github.com/autowarefoundation/autoware_launch/issues/1807>`_)
+  * fix(traffic_light/classifier): add new param
+  * style(pre-commit): autofix
+  * fix: missing branching
+  * typo fix
+  * fix: missing param
+  * style(pre-commit): autofix
+  * fix ml_param path
+  * spelling check fix
+  * typo: ped onnx
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* fix(autoware_bevfusion): add parameter (`#1811 <https://github.com/autowarefoundation/autoware_launch/issues/1811>`_)
+* feat(autoware_bevfusion): add image_backbone\_*_path in param file (`#1801 <https://github.com/autowarefoundation/autoware_launch/issues/1801>`_)
+* feat(pid_longitudinal_controller): parameterize ff_scale limits (`#1809 <https://github.com/autowarefoundation/autoware_launch/issues/1809>`_)
+  parameterize ff_scale limits
+* fix(tier4_perception_component): revert camera ids (`#1808 <https://github.com/autowarefoundation/autoware_launch/issues/1808>`_)
+  revert camera id
+* feat(ekf_localizer): add adjustable publishing ekf_localizaer diagnostics  (`#1743 <https://github.com/autowarefoundation/autoware_launch/issues/1743>`_)
+  * feat: add diagnostics_publish_frequency to ekf_localizer.param
+  * feat: require positive diag rate and publish only via updater
+  ---------
+* feat(tier4_simulator_component): add yolox remap file path parameter (`#1806 <https://github.com/autowarefoundation/autoware_launch/issues/1806>`_)
+  add yolox remap file path parameter
+* feat(mpc_lateral_controller): add new mpc param (`#1792 <https://github.com/autowarefoundation/autoware_launch/issues/1792>`_)
+  add parameter for max steering offset update threshold
+* feat(tier4_perception_launch): add remap file parameters (`#1803 <https://github.com/autowarefoundation/autoware_launch/issues/1803>`_)
+  * add remap files
+  * add remap file paramaters
+  * style(pre-commit): autofix
+  * add ignore semseg
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* refactor(multi_object_tracker): restructure parameter configuration for clarity and consistency (`#1802 <https://github.com/autowarefoundation/autoware_launch/issues/1802>`_)
+* refactor: replace ament_index_python with launch.substitutions (`#1762 <https://github.com/autowarefoundation/autoware_launch/issues/1762>`_)
+  * refactor: replace ament_index_python with launch.substitutions
+  * flatten nested pathjoinsubstitution
+  ---------
+* feat(planning_simulator.launch): add fault_injection args (`#1724 <https://github.com/autowarefoundation/autoware_launch/issues/1724>`_)
+  * feat: add fault_injection args
+  * chore: import tier4 launchers change from universe
+  ---------
+* feat(lane_change): recreate lane change path if deviation is high (`#1791 <https://github.com/autowarefoundation/autoware_launch/issues/1791>`_)
+  * feat(lane_change): recreate lane change path if deviation is high
+  * feat: use directly lateral thresholds instead of scaling them
+  * feat: enable path miss detection by default
+  ---------
+* feat(pointcloud_container): use agnocast_component_container_cie when use_agnocast=true (`#1793 <https://github.com/autowarefoundation/autoware_launch/issues/1793>`_)
+  * use agnocast_component_container_cie when use_agnocast=true
+  * use agnocast_env.launch.py
+  * style(pre-commit): autofix
+  * fix to use LaunchConfiguration
+  * style(pre-commit): autofix
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* fix(static_obstacle_avoidance): add turn signal hold duration parameter for approval (`#1788 <https://github.com/autowarefoundation/autoware_launch/issues/1788>`_)
+* feat(autoware_launch, sendor_kit): remove glog component load (`#1778 <https://github.com/autowarefoundation/autoware_launch/issues/1778>`_)
+  * feat: remove glog component load
+  * fix: remove unnecessary import
+  ---------
+* chore(mpc_lat_ctrler): remove unused params (`#1790 <https://github.com/autowarefoundation/autoware_launch/issues/1790>`_)
+  fix(mpc_lat_ctrler): remove unused parameters
+* feat(autoware_path_optimizer): parameters for acados-based MPT (`#1716 <https://github.com/autowarefoundation/autoware_launch/issues/1716>`_)
+  * Added param for acados
+  * added param
+  * style(pre-commit): autofix
+  * parameter updates
+  * further refinements
+  * reverted transparency value
+  * removed binary
+  * fix
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* fix(irregular_object_detection): update param (`#1783 <https://github.com/autowarefoundation/autoware_launch/issues/1783>`_)
+  * fix(irregular_object_detection): update param
+  * update param name
+  ---------
+* fix(crosswalk): skip stop decision when remaining crosswalk width beside ego footprint is below threshold (`#1786 <https://github.com/autowarefoundation/autoware_launch/issues/1786>`_)
+* fix(crosswalk): remove unused param (`#1785 <https://github.com/autowarefoundation/autoware_launch/issues/1785>`_)
+* feat(autoware_behavior_velocity_traffic_light_module): support arrow-aware passing judgment on yellow signal (`#1714 <https://github.com/autowarefoundation/autoware_launch/issues/1714>`_)
+  * feat: arrow yellow pass
+  * ref: change param name
+  ---------
+* fix(crosswalk): add missing param for experimental module (`#1782 <https://github.com/autowarefoundation/autoware_launch/issues/1782>`_)
+* fix(crosswalk): improve logic to detect stuck vehicle (`#1775 <https://github.com/autowarefoundation/autoware_launch/issues/1775>`_)
+* fix: pass correct occupancy grid map param path (`#1780 <https://github.com/autowarefoundation/autoware_launch/issues/1780>`_)
+* feat(trajectory_follower): update mpc param yaml and control launch (`#1750 <https://github.com/autowarefoundation/autoware_launch/issues/1750>`_)
+  * update mpc param yaml
+  * remove unused param
+  * update control launch files
+  * tune parameter. undo unnecessary changes
+  ---------
+* fix(roi_cluster_fusion): add param for size validation (`#1746 <https://github.com/autowarefoundation/autoware_launch/issues/1746>`_)
+* fix(radar): remove radar-only mode, replace radar object filter (`#1774 <https://github.com/autowarefoundation/autoware_launch/issues/1774>`_)
+  * refactor(object_recognition): remove deprecated velocity and range splitter parameters, introduce detected object sorter configuration
+  - Deleted unused parameter files for object velocity and range splitters.
+  - Added new parameter file for detected object sorter.
+  - Updated launch files to reference the new sorter instead of the removed splitters.
+  * refactor(object_recognition): remove radar options from launch files
+  - Deleted radar-related choices and parameters from perception and detection launch files.
+  - Updated tracking launch file to remove radar-specific configurations.
+  - Streamlined object recognition configuration by eliminating unused radar options.
+  * refactor(object_recognition): encapsulate launch file includes in groups
+  - Wrapped the includes for detected object sorter and lanelet filter in separate groups for better organization.
+  - Maintained existing functionality while improving the structure of the launch file.
+  * refactor(object_recognition): improve indentation for detected object sorter inclusion
+  - Adjusted the indentation of the detected object sorter include statement for better readability and consistency in the launch file.
+  - No changes to functionality were made, maintaining the existing configuration.
+  ---------
+* chore(CenterPoint): update score_thresholds in centerpoint (`#1753 <https://github.com/autowarefoundation/autoware_launch/issues/1753>`_)
+  Update score_thresholds in centerpoint
+  Co-authored-by: Taekjin LEE <technolojin@gmail.com>
+* feat(start_planner): default turn signal when starting from centerline (`#1770 <https://github.com/autowarefoundation/autoware_launch/issues/1770>`_)
+  * feat(start_planner): default turn signal when starting from centerline
+  * fix: direction
+  ---------
+* feat(static_obstacle_avoidance): add candidate path turn signal policy to parameters (`#1765 <https://github.com/autowarefoundation/autoware_launch/issues/1765>`_)
+* fix(autoware_system_monitor): add-threshold-parameters-for-mem_monitor (`#1766 <https://github.com/autowarefoundation/autoware_launch/issues/1766>`_)
+  * fix(autoware_system_monitor): add-threshold-parameters-for-mem_monitor
+  * style(pre-commit): autofix
+  ---------
+  Co-authored-by: pre-commit-ci[bot] <66853113+pre-commit-ci[bot]@users.noreply.github.com>
+* fix(start_planner): add minimum shift length threshold (`#1764 <https://github.com/autowarefoundation/autoware_launch/issues/1764>`_)
+  * fix(start_planner): add minimum shift length threshold
+  * docs: add parameter description
+  ---------
+* feat: turn on mesh visualization for object recognition (`#1768 <https://github.com/autowarefoundation/autoware_launch/issues/1768>`_)
+* feat(trajectory_follower_node): add timeout parameters for trajectory_follower_node (`#1763 <https://github.com/autowarefoundation/autoware_launch/issues/1763>`_)
+  fix(trajectory_follower_node): add timeout parameters for trajectory_follower_node.
+* feat(beahvior_path_planner): add timeout parameters for behavior_path_planner (`#1761 <https://github.com/autowarefoundation/autoware_launch/issues/1761>`_)
+  add timeout parameters for behavior_path_planner
+* feat(static_obstacle_avoidance): add policy for close vehicle avoidance behavior (`#1760 <https://github.com/autowarefoundation/autoware_launch/issues/1760>`_)
+* refactor(component_state_monitor): remove /initialpose3d topic_state_monitor (`#1756 <https://github.com/autowarefoundation/autoware_launch/issues/1756>`_)
+* Contributors: Arjun Jagdish Ram, Autumn60, Go Sakayori, Keisuke Shima, Koichi Imai, Kok Seang Tan, Masaki Baba, Masato Saeki, Mehmet Emin BAŞOĞLU, Mete Fatih Cırıt, Motz, Ryohsuke Mitsudome, Satoshi OTA, Taekjin LEE, Taeseung Sohn, Takayuki AKAMINE, Tetsuhiro Kawaguchi, Yukinari Hisaki, Yuxuan Liu, Zulfaqar Azmi, badai nguyen, github-actions, mkquda, toki-1441
+
 0.50.0 (2026-02-13)
 -------------------
 * Merge remote-tracking branch 'origin/main' into tmp/bot/bump_version_base

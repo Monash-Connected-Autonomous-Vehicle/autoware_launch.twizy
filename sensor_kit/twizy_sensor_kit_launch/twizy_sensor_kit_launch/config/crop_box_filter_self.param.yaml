@@ -1,0 +1,9 @@
+# Body bounds in base_link from twizy_vehicle_description/config/vehicle_info.param.yaml.
+/**:
+  ros__parameters:
+    min_x: -0.35
+    max_x: 1.99
+    min_y: -0.7175
+    max_y: 0.7175
+    min_z: 0.0
+    max_z: 1.686

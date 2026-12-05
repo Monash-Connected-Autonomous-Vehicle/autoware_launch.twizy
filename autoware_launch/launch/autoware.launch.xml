@@ -5,9 +5,10 @@
   <arg name="vehicle_model" default="twizy_vehicle" description="vehicle model name"/>
   <arg name="sensor_model" default="twizy_sensor_kit" description="sensor model name"/>
   <arg name="pointcloud_container_name" default="pointcloud_container"/>
-  <arg name="data_path" default="$(env HOME)/autoware_data" description="packages data and artifacts directory path"/>
+  <arg name="data_path" default="$(env HOME)/autoware_data/ml_models" description="packages data and artifacts directory path"/>
 
   <!-- launch module preset -->
+  <arg name="planning_setting" default="rule_based" description="planning setting diffusion_planner / rule_based"/>
   <arg name="planning_module_preset" default="default" description="planning module preset"/>
   <arg name="control_module_preset" default="default" description="control module preset"/>
 
@@ -44,7 +45,9 @@
   <arg name="rviz_config" default="$(find-pkg-share autoware_launch)/rviz/$(var rviz_config_name)" description="rviz config path"/>
   <arg name="rviz_respawn" default="true"/>
   <!-- Perception -->
-  <arg name="perception_mode" default="lidar" description="select perception mode. camera_lidar_radar_fusion, camera_lidar_fusion, lidar_radar_fusion, lidar, radar"/>
+  <arg name="lidar_detection_model" default="centerpoint" description="LiDAR detector model, or clustering for CPU-only detection"/>
+  <arg name="occupancy_grid_map_method" default="pointcloud_based" description="occupancy grid method, or laserscan_based for CPU-only mapping"/>
+  <arg name="traffic_light_recognition/fusion_only" default="$(eval &quot;'$(var sensor_model)' == 'twizy_sensor_kit'&quot;)" description="receive traffic light detections from external sources"/>
   <arg name="traffic_light_recognition/use_high_accuracy_detection" default="true" description="enable to use high accuracy detection for traffic light recognition"/>
   <!-- Auto mode setting-->
   <arg name="enable_all_modules_auto_mode" default="false" description="enable all module's auto mode"/>
@@ -83,54 +86,69 @@
 
   <!-- Map -->
   <group if="$(var launch_map)">
-    <include file="$(find-pkg-share autoware_launch)/launch/components/tier4_map_component.launch.xml"/>
+    <include file="$(find-pkg-share autoware_launch)/launch/components/component_map.launch.xml">
+      <arg name="map_path" value="$(var map_path)"/>
+      <arg name="lanelet2_map_file" value="$(var lanelet2_map_file)"/>
+      <arg name="pointcloud_map_file" value="$(var pointcloud_map_file)"/>
+    </include>
   </group>
 
   <!-- Sensing -->
   <group if="$(var launch_sensing)">
-    <include file="$(find-pkg-share autoware_launch)/launch/components/tier4_sensing_component.launch.xml">
+    <include file="$(find-pkg-share autoware_launch)/launch/components/component_sensing.launch.xml">
       <arg name="pointcloud_container_name" value="$(var pointcloud_container_name)"/>
     </include>
   </group>
 
   <!-- Localization -->
   <group if="$(var launch_localization)">
-    <include file="$(find-pkg-share autoware_launch)/launch/components/tier4_localization_component.launch.xml"/>
+    <include file="$(find-pkg-share autoware_launch)/launch/components/component_localization.launch.xml">
+      <arg name="system_run_mode" value="$(var system_run_mode)"/>
+      <arg name="use_sim_time" value="$(var use_sim_time)"/>
+      <arg name="vehicle_model" value="$(var vehicle_model)"/>
+    </include>
   </group>
 
   <!-- Perception -->
   <group if="$(var launch_perception)">
-    <include file="$(find-pkg-share autoware_launch)/launch/components/tier4_perception_component.launch.xml">
-      <arg name="data_path" value="$(var data_path)"/>
-      <arg name="pointcloud_container_name" value="$(var pointcloud_container_name)"/>
-    </include>
+    <group>
+      <include file="$(find-pkg-share autoware_launch)/launch/components/component_perception.launch.xml">
+        <arg name="lidar_detection_model" value="$(var lidar_detection_model)"/>
+        <arg name="occupancy_grid_map_method" value="$(var occupancy_grid_map_method)"/>
+        <arg name="data_path" value="$(var data_path)"/>
+        <arg name="pointcloud_container_name" value="$(var pointcloud_container_name)"/>
+      </include>
+    </group>
+    <group>
+      <include file="$(find-pkg-share autoware_launch)/launch/components/component_traffic_light.launch.xml">
+        <arg name="traffic_light_recognition/fusion_only" value="$(var traffic_light_recognition/fusion_only)"/>
+        <arg name="data_path" value="$(var data_path)"/>
+        <arg name="traffic_light_recognition/use_high_accuracy_detection" value="$(var traffic_light_recognition/use_high_accuracy_detection)"/>
+      </include>
+    </group>
   </group>
 
   <!-- Planning -->
   <group if="$(var launch_planning)">
-    <include file="$(find-pkg-share autoware_launch)/launch/components/tier4_planning_component.launch.xml">
+    <include file="$(find-pkg-share autoware_launch)/launch/components/component_planning.launch.xml">
       <arg name="module_preset" value="$(var planning_module_preset)"/>
+      <arg name="planning_setting" value="$(var planning_setting)"/>
       <arg name="enable_all_modules_auto_mode" value="$(var enable_all_modules_auto_mode)"/>
       <arg name="is_simulation" value="$(var is_simulation)"/>
       <arg name="use_sim_time" value="$(var use_sim_time)"/>
       <arg name="vehicle_model" value="$(var vehicle_model)"/>
+      <arg name="data_path" value="$(var data_path)"/>
     </include>
-
-    <!-- Relay node for trajectory topic -->
-    <!-- This is a temporary addition for migration purposes. -->
-    <!-- https://github.com/orgs/autowarefoundation/discussions/5033#discussioncomment-13704802 -->
-    <node pkg="topic_tools" exec="relay" name="trajectory_relay">
-      <param name="input_topic" value="/planning/trajectory"/>
-      <param name="output_topic" value="/planning/scenario_planning/trajectory"/>
-    </node>
   </group>
 
   <!-- Control -->
   <group if="$(var launch_control)">
-    <include file="$(find-pkg-share autoware_launch)/launch/components/tier4_control_component.launch.xml">
+    <include file="$(find-pkg-share autoware_launch)/launch/components/component_control.launch.xml">
       <arg name="module_preset" value="$(var control_module_preset)"/>
+      <arg name="check_external_emergency_heartbeat" value="$(var check_external_emergency_heartbeat)"/>
       <arg name="use_sim_time" value="$(var use_sim_time)"/>
       <arg name="vehicle_model" value="$(var vehicle_model)"/>
+      <arg name="vehicle_id" value="$(var vehicle_id)"/>
     </include>
   </group>
 
